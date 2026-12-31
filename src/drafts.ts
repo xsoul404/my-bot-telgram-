@@ -174,7 +174,13 @@ export async function refreshDraftKeyboard(api: Api, draft: DraftRow): Promise<v
 }
 
 /** Edits the caption (or text) of the preview copy in the owner chat. */
-export async function applyDraftCaption(env: Env, api: Api, draft: DraftRow, raw: string): Promise<void> {
+export async function applyDraftCaption(
+  env: Env,
+  api: Api,
+  draft: DraftRow,
+  raw: string,
+  entities: import("grammy/types").MessageEntity[] = [],
+): Promise<void> {
   if (!canEditCaption(draft.kind)) throw new UserError(T.captionNotSupported);
   const first = db.parseIds(draft.source_message_ids)[0];
   if (!first) throw new UserError(T.previewExpired);
@@ -186,22 +192,35 @@ export async function applyDraftCaption(env: Env, api: Api, draft: DraftRow, raw
   } else {
     caption = raw;
   }
+  const captionEntities = caption && entities.length > 0 ? entities : undefined;
 
   if (draft.kind === "text") {
     await ignoreNotModified(
-      api.editMessageText(draft.source_chat_id, first, caption, { reply_markup: draftKeyboard(draft) }),
+      api.editMessageText(draft.source_chat_id, first, caption, {
+        ...(captionEntities ? { entities: captionEntities } : {}),
+        reply_markup: draftKeyboard(draft),
+      }),
     );
   } else if (draft.kind === "album") {
-    await ignoreNotModified(api.editMessageCaption(draft.source_chat_id, first, { caption }));
+    await ignoreNotModified(
+      api.editMessageCaption(draft.source_chat_id, first, {
+        caption,
+        ...(captionEntities ? { caption_entities: captionEntities } : {}),
+      }),
+    );
   } else {
     await ignoreNotModified(
-      api.editMessageCaption(draft.source_chat_id, first, { caption, reply_markup: draftKeyboard(draft) }),
+      api.editMessageCaption(draft.source_chat_id, first, {
+        caption,
+        ...(captionEntities ? { caption_entities: captionEntities } : {}),
+        reply_markup: draftKeyboard(draft),
+      }),
     );
   }
 
   await db.setDraftCaption(env, draft.id, caption);
   const meta = parseMeta(draft.meta);
-  await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, entities: [] }));
+  await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, entities: caption ? entities : [] }));
 }
 
 /** Toggles the spoiler on the preview media and saves the choice for publishing. */

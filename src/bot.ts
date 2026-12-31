@@ -63,7 +63,7 @@ export function registerHandlers(bot: Bot, env: Env, execCtx?: ExecutionContext)
         await ctx.reply(T.sendTextOnly).catch(() => {});
         return;
       }
-      await handlePendingEditInput(ctx, env, pending, text);
+      await handlePendingEditInput(ctx, env, pending, text, msg.entities ?? []);
       return;
     }
 
@@ -74,7 +74,7 @@ export function registerHandlers(bot: Bot, env: Env, execCtx?: ExecutionContext)
         await ctx.reply(T.sendTextOnly).catch(() => {});
         return;
       }
-      await handleDraftInput(ctx, env, awaiting, text);
+      await handleDraftInput(ctx, env, awaiting, text, msg.entities ?? []);
       return;
     }
 
@@ -163,13 +163,19 @@ async function handleCancel(ctx: Context, env: Env, owner: number): Promise<void
   await ctx.reply(T.nothingToCancel);
 }
 
-async function handleDraftInput(ctx: Context, env: Env, draft: DraftRow, text: string): Promise<void> {
+async function handleDraftInput(
+  ctx: Context,
+  env: Env,
+  draft: DraftRow,
+  text: string,
+  entities: import("grammy/types").MessageEntity[],
+): Promise<void> {
   const chatId = ctx.chat!.id;
   const inputId = ctx.message?.message_id;
 
   try {
     if (draft.state === "await_caption") {
-      await applyDraftCaption(env, ctx.api, draft, text);
+      await applyDraftCaption(env, ctx.api, draft, text, entities);
     } else if (draft.state === "await_link") {
       await applyDraftLink(env, ctx.api, draft, text);
     } else if (draft.state === "await_time") {
@@ -208,7 +214,13 @@ async function handleDraftTime(ctx: Context, env: Env, draft: DraftRow, text: st
   });
 }
 
-async function handlePendingEditInput(ctx: Context, env: Env, pending: PendingEditRow, text: string): Promise<void> {
+async function handlePendingEditInput(
+  ctx: Context,
+  env: Env,
+  pending: PendingEditRow,
+  text: string,
+  entities: import("grammy/types").MessageEntity[],
+): Promise<void> {
   const chatId = ctx.chat!.id;
   const inputId = ctx.message?.message_id;
   const post = await db.getPost(env, pending.post_id);
@@ -219,7 +231,7 @@ async function handlePendingEditInput(ctx: Context, env: Env, pending: PendingEd
   }
 
   try {
-    if (pending.action === "post_caption") await applyPostCaption(env, ctx.api, post, text);
+    if (pending.action === "post_caption") await applyPostCaption(env, ctx.api, post, text, entities);
     else if (pending.action === "post_link") await applyPostLink(env, ctx.api, post, text);
   } catch (err) {
     if (err instanceof UserError) {

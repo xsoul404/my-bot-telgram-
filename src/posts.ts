@@ -20,7 +20,13 @@ export async function notifyPublished(api: Api, env: Env, post: PostRow, schedul
 }
 
 /** Edits caption (or text) of a published post in the channel. */
-export async function applyPostCaption(env: Env, api: Api, post: PostRow, raw: string): Promise<PostRow> {
+export async function applyPostCaption(
+  env: Env,
+  api: Api,
+  post: PostRow,
+  raw: string,
+  entities: import("grammy/types").MessageEntity[] = [],
+): Promise<PostRow> {
   if (!canEditCaption(post.kind)) throw new UserError(T.captionNotSupported);
   const msgId = db.parseIds(post.message_ids)[0];
   if (!msgId) throw new UserError(T.postNotFound);
@@ -32,19 +38,29 @@ export async function applyPostCaption(env: Env, api: Api, post: PostRow, raw: s
   } else {
     caption = raw;
   }
+  const captionEntities = caption && entities.length > 0 ? entities : undefined;
+  const meta = parseMeta(post.meta);
+  const updated: PostRow = { ...post, caption, meta: serializeMeta({ ...meta, entities: caption ? entities : [] }) };
 
-  const updated: PostRow = { ...post, caption };
   if (post.kind === "text") {
     await ignoreNotModified(
-      api.editMessageText(post.chat_id, msgId, caption, { reply_markup: postKeyboard(updated) }),
+      api.editMessageText(post.chat_id, msgId, caption, {
+        ...(captionEntities ? { entities: captionEntities } : {}),
+        reply_markup: postKeyboard(updated),
+      }),
     );
   } else {
     await ignoreNotModified(
-      api.editMessageCaption(post.chat_id, msgId, { caption, reply_markup: postKeyboard(updated) }),
+      api.editMessageCaption(post.chat_id, msgId, {
+        caption,
+        ...(captionEntities ? { caption_entities: captionEntities } : {}),
+        reply_markup: postKeyboard(updated),
+      }),
     );
   }
 
   await db.updatePostCaption(env, post.id, caption);
+  await db.updatePostMeta(env, post.id, updated.meta!);
   return updated;
 }
 

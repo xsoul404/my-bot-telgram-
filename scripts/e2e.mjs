@@ -151,10 +151,6 @@ async function waitFor(check, label, timeoutMs = 10000) {
     }
     await sleep(150);
   }
-  if (process.env.DEBUG_E2E) {
-    console.error("--- calls on timeout ---");
-    for (const c of calls) console.error(c.method, JSON.stringify(c.args).slice(0, 300));
-  }
   throw new Error(`timeout waiting for ${label}${lastError ? ": " + lastError.message : ""}`);
 }
 
