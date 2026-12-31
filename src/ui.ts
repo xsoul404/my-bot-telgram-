@@ -56,6 +56,16 @@ export function draftKeyboard(
     kb.text(meta.captionAbove ? "⬆️ کپشن بالا: روشن ✓" : "⬇️ کپشن پایین", `d:${d.id}:cab`).row();
   }
 
+  if (d.kind === "text") {
+    const lp = meta.linkPreview ?? {};
+    const disabled = Boolean(lp.disabled);
+    kb.text(disabled ? "🖼 پیشنمایش لینک: خاموش" : "🖼 پیشنمایش لینک: روشن ✓", `d:${d.id}:lpv`).row();
+    if (!disabled) {
+      kb.text(lp.size === "small" ? "📐 اندازه: کوچک" : "📐 اندازه: بزرگ", `d:${d.id}:lps`);
+      kb.text(lp.above ? "⬆️ بالای متن" : "⬇️ پایین متن", `d:${d.id}:lpa`).row();
+    }
+  }
+
   kb.text(d.silent ? "🔕 ارسال بیصدا: روشن ✓" : "🔕 ارسال بیصدا: خاموش", `d:${d.id}:sil`).row();
   kb.text("❌ لغو", `d:${d.id}:can`);
   return kb;
@@ -83,6 +93,15 @@ export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "capt
   }
   if (canCaptionAbove(p.kind, meta) && p.caption) {
     kb.text(meta.captionAbove ? "⬆️ کپشن بالا: روشن ✓" : "⬇️ کپشن پایین", `p:${p.id}:cab`).row();
+  }
+  if (p.kind === "text") {
+    const lp = meta.linkPreview ?? {};
+    const disabled = Boolean(lp.disabled);
+    kb.text(disabled ? "🖼 پیشنمایش لینک: خاموش" : "🖼 پیشنمایش لینک: روشن ✓", `p:${p.id}:lpv`).row();
+    if (!disabled) {
+      kb.text(lp.size === "small" ? "📐 اندازه: کوچک" : "📐 اندازه: بزرگ", `p:${p.id}:lps`);
+      kb.text(lp.above ? "⬆️ بالای متن" : "⬇️ پایین متن", `p:${p.id}:lpa`).row();
+    }
   }
   kb.text("🗑 حذف پست", `p:${p.id}:del`);
   return kb;

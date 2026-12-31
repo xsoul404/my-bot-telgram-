@@ -2,6 +2,7 @@ import type { Api } from "grammy";
 import type { InlineKeyboardMarkup, InputMedia, InputMediaPhoto, InputMediaVideo } from "grammy/types";
 import type { Env } from "./types";
 import { getChannelId } from "./config";
+import { buildLinkPreviewOptions } from "./meta";
 import { canHaveLink } from "./ui";
 import { canCaptionAbove, canSpoiler, type PostMeta } from "./meta";
 
@@ -70,6 +71,22 @@ export async function sendToChannel(api: Api, env: Env, src: OutgoingSource): Pr
       else sent = await api.sendAnimation(channel, fileId, opts as never);
       return [sent.message_id];
     }
+  }
+
+  if (src.kind === "text") {
+    const lpo = buildLinkPreviewOptions(src.meta, src.caption);
+    let reply_markup: InlineKeyboardMarkup | undefined;
+    if (src.linkText && src.linkUrl && canHaveLink(src.kind)) {
+      reply_markup = { inline_keyboard: [[{ text: src.linkText, url: src.linkUrl }]] };
+    }
+    const sent = await api.sendMessage(channel, src.caption ?? "", {
+      ...(src.meta.entities && src.meta.entities.length > 0 ? { entities: src.meta.entities } : {}),
+      ...(lpo ? { link_preview_options: lpo } : {}),
+      disable_notification,
+      protect_content: src.meta.protect ? true : undefined,
+      reply_markup,
+    });
+    return [sent.message_id];
   }
 
   if (src.kind === "album") {

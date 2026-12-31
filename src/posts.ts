@@ -9,7 +9,7 @@ import { isClearCommand, parseLinkInput, parseWordLinkInput } from "./links";
 import { formatLocal } from "./time";
 import { canEditCaption, canHaveLink, getTimezone, postKeyboard } from "./ui";
 import { editMessageSpoiler } from "./channel";
-import { canCaptionAbove, canSpoiler, linkWordInText, parseMeta, serializeMeta } from "./meta";
+import { buildLinkPreviewOptions, canCaptionAbove, canSpoiler, linkWordInText, parseMeta, serializeMeta } from "./meta";
 
 /** Sends the owner message with edit / delete buttons for a published post. */
 export async function notifyPublished(api: Api, env: Env, post: PostRow, scheduled: boolean): Promise<void> {
@@ -43,9 +43,11 @@ export async function applyPostCaption(
   const updated: PostRow = { ...post, caption, meta: serializeMeta({ ...meta, entities: caption ? entities : [] }) };
 
   if (post.kind === "text") {
+    const lpo = buildLinkPreviewOptions(parseMeta(post.meta), caption);
     await ignoreNotModified(
       api.editMessageText(post.chat_id, msgId, caption, {
         ...(captionEntities ? { entities: captionEntities } : {}),
+        ...(lpo ? { link_preview_options: lpo } : {}),
         reply_markup: postKeyboard(updated),
       }),
     );
@@ -86,9 +88,11 @@ export async function applyPostWordLink(env: Env, api: Api, post: PostRow, raw: 
   const updated: PostRow = { ...post, meta: serializeMeta({ ...meta, entities }) };
   const captionEntities = entities.length > 0 ? entities : undefined;
   if (post.kind === "text") {
+    const lpo = buildLinkPreviewOptions(parseMeta(post.meta), post.caption);
     await ignoreNotModified(
       api.editMessageText(post.chat_id, msgId, post.caption, {
         ...(captionEntities ? { entities: captionEntities } : {}),
+        ...(lpo ? { link_preview_options: lpo } : {}),
         reply_markup: postKeyboard(updated),
       }),
     );
@@ -194,6 +198,39 @@ export async function togglePostCaptionAbove(env: Env, api: Api, post: PostRow):
   }
   await db.updatePostMeta(env, post.id, serializeMeta(nextMeta));
   return nextPost;
+}
+
+/** Toggles link preview options for a published text post. */
+export async function togglePostLinkPreview(
+  env: Env,
+  api: Api,
+  post: PostRow,
+  mode: "toggle" | "size" | "above",
+): Promise<PostRow> {
+  if (post.kind !== "text") throw new UserError(T.captionNotSupported);
+  const msgId = db.parseIds(post.message_ids)[0];
+  if (!msgId) throw new UserError(T.postNotFound);
+  const meta = parseMeta(post.meta);
+  const lp = meta.linkPreview ?? {};
+  const nextLp = { ...lp };
+  if (mode === "toggle") nextLp.disabled = !Boolean(lp.disabled);
+  else if (!nextLp.disabled) {
+    if (mode === "size") nextLp.size = nextLp.size === "small" ? "large" : "small";
+    if (mode === "above") nextLp.above = !Boolean(nextLp.above);
+  }
+  const nextMeta = { ...meta, linkPreview: nextLp };
+  const updated: PostRow = { ...post, meta: serializeMeta(nextMeta) };
+  const lpo = buildLinkPreviewOptions(nextMeta, post.caption);
+  const entities = meta.entities && meta.entities.length > 0 ? meta.entities : undefined;
+  await ignoreNotModified(
+    api.editMessageText(post.chat_id, msgId, post.caption ?? "", {
+      ...(entities ? { entities } : {}),
+      ...(lpo ? { link_preview_options: lpo } : {}),
+      reply_markup: postKeyboard(updated),
+    }),
+  );
+  await db.updatePostMeta(env, post.id, updated.meta!);
+  return updated;
 }
 
 /** Deletes a published post from the channel. */

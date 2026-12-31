@@ -10,6 +10,7 @@ import { canEditCaption, canHaveLink, draftKeyboard } from "./ui";
 import { editMessageSpoiler, sendToChannel } from "./channel";
 import { getChannelId, nowSec } from "./config";
 import {
+  buildLinkPreviewOptions,
   canCaptionAbove,
   canSpoiler,
   linkWordInText,
@@ -198,9 +199,11 @@ export async function applyDraftCaption(
   const captionEntities = caption && entities.length > 0 ? entities : undefined;
 
   if (draft.kind === "text") {
+    const lpo = buildLinkPreviewOptions(parseMeta(draft.meta), caption);
     await ignoreNotModified(
       api.editMessageText(draft.source_chat_id, first, caption, {
         ...(captionEntities ? { entities: captionEntities } : {}),
+        ...(lpo ? { link_preview_options: lpo } : {}),
         reply_markup: draftKeyboard(draft),
       }),
     );
@@ -322,9 +325,11 @@ async function editDraftCaptionText(
 ): Promise<void> {
   const captionEntities = entities.length > 0 ? entities : undefined;
   if (draft.kind === "text") {
+    const lpo = buildLinkPreviewOptions(parseMeta(draft.meta), text);
     await ignoreNotModified(
       api.editMessageText(draft.source_chat_id, messageId, text, {
         ...(captionEntities ? { entities: captionEntities } : {}),
+        ...(lpo ? { link_preview_options: lpo } : {}),
         reply_markup: draftKeyboard(draft),
       }),
     );
@@ -378,6 +383,38 @@ export async function toggleDraftCaptionAbove(env: Env, api: Api, draft: DraftRo
       );
     }
   }
+  await db.setDraftMeta(env, draft.id, metaJson);
+}
+
+/** Toggles link preview options for a text draft. */
+export async function toggleDraftLinkPreview(
+  env: Env,
+  api: Api,
+  draft: DraftRow,
+  mode: "toggle" | "size" | "above",
+): Promise<void> {
+  if (draft.kind !== "text") throw new UserError(T.captionNotSupported);
+  const meta = parseMeta(draft.meta);
+  const lp = meta.linkPreview ?? {};
+  const nextLp = { ...lp };
+  if (mode === "toggle") nextLp.disabled = !Boolean(lp.disabled);
+  else if (!nextLp.disabled) {
+    if (mode === "size") nextLp.size = nextLp.size === "small" ? "large" : "small";
+    if (mode === "above") nextLp.above = !Boolean(nextLp.above);
+  }
+  const nextMeta: PostMeta = { ...meta, linkPreview: nextLp };
+  const metaJson = serializeMeta(nextMeta);
+  const first = db.parseIds(draft.source_message_ids)[0];
+  if (!first) throw new UserError(T.previewExpired);
+  const lpo = buildLinkPreviewOptions(nextMeta, draft.caption);
+  const entities = meta.entities && meta.entities.length > 0 ? meta.entities : undefined;
+  await ignoreNotModified(
+    api.editMessageText(draft.source_chat_id, first, draft.caption ?? "", {
+      ...(entities ? { entities } : {}),
+      ...(lpo ? { link_preview_options: lpo } : {}),
+      reply_markup: draftKeyboard({ ...draft, meta: metaJson }),
+    }),
+  );
   await db.setDraftMeta(env, draft.id, metaJson);
 }
 

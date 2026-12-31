@@ -18,10 +18,11 @@ import {
   publishDraft,
   refreshDraftKeyboard,
   toggleDraftCaptionAbove,
+  toggleDraftLinkPreview,
   toggleDraftSpoiler,
 } from "./drafts";
 import { parseMeta } from "./meta";
-import { deletePost, notifyPublished, togglePostCaptionAbove, togglePostSpoiler } from "./posts";
+import { deletePost, notifyPublished, togglePostCaptionAbove, togglePostLinkPreview, togglePostSpoiler } from "./posts";
 import { renderScheduledList } from "./scheduled-list";
 import { getScheduled, cancelScheduled } from "./db";
 
@@ -124,6 +125,14 @@ async function handleDraftCallback(ctx: Context, env: Env, id: string, action: s
       await answer(ctx, above ? T.captionAboveOn : T.captionAboveOff);
       return;
     }
+    case "lpv":
+    case "lps":
+    case "lpa": {
+      const mode = action === "lpv" ? "toggle" : action === "lps" ? "size" : "above";
+      await toggleDraftLinkPreview(env, ctx.api, draft, mode);
+      await answer(ctx, "✅");
+      return;
+    }
     case "spl": {
       await toggleDraftSpoiler(env, ctx.api, draft);
       const spoiler = Boolean(parseMeta((await db.getDraft(env, draft.id))?.meta).spoiler);
@@ -193,6 +202,19 @@ async function handlePostCallback(ctx: Context, env: Env, postId: number, action
           .catch(() => {});
       }
       await answer(ctx, parseMeta(updated.meta).captionAbove ? T.captionAboveOn : T.captionAboveOff);
+      return;
+    }
+    case "lpv":
+    case "lps":
+    case "lpa": {
+      const mode = action === "lpv" ? "toggle" : action === "lps" ? "size" : "above";
+      const updated = await togglePostLinkPreview(env, ctx.api, post, mode);
+      if (uiMsg) {
+        await ctx.api
+          .editMessageReplyMarkup(uiChat, uiMsg, { reply_markup: postKeyboard(updated) })
+          .catch(() => {});
+      }
+      await answer(ctx, "✅");
       return;
     }
     case "spl": {

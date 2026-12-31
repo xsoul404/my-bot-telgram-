@@ -9,10 +9,17 @@ export interface MediaItem {
 }
 
 /** Extra options of a draft / scheduled post / published post. Stored as JSON. */
+export interface LinkPreviewState {
+  disabled?: boolean;
+  size?: "large" | "small";
+  above?: boolean;
+}
+
 export interface PostMeta {
   spoiler?: boolean;
   captionAbove?: boolean;
   protect?: boolean;
+  linkPreview?: LinkPreviewState;
   entities?: MessageEntity[];
   media?: MediaItem[];
 }
@@ -104,6 +111,30 @@ export function canCaptionAbove(kind: string, meta: PostMeta): boolean {
     return media.length > 0 && media.every((m) => (m.type === "photo" || m.type === "video") && Boolean(m.fileId));
   }
   return false;
+}
+
+export function firstUrl(text: string | null | undefined): string | undefined {
+  if (!text) return undefined;
+  const m = text.match(/https?:\/\/\S+/i);
+  return m ? m[0].replace(/[.,!?)]+$/, "") : undefined;
+}
+
+export function buildLinkPreviewOptions(meta: PostMeta, text: string | null | undefined): import("grammy/types").LinkPreviewOptions | undefined {
+  const lp = meta.linkPreview;
+  const disabled = Boolean(lp?.disabled);
+  const opts: import("grammy/types").LinkPreviewOptions = { is_disabled: disabled };
+  if (!disabled) {
+    const url = firstUrl(text);
+    if (lp?.size === "large" && url) {
+      opts.url = url;
+      opts.prefer_large_media = true;
+    } else if (lp?.size === "small" && url) {
+      opts.url = url;
+      opts.prefer_small_media = true;
+    }
+    if (lp?.above) opts.show_above_text = true;
+  }
+  return opts;
 }
 
 /** Spoiler can be set only on photos, videos and GIFs (animations). */

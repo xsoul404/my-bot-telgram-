@@ -259,10 +259,9 @@ async function main() {
     await resetCalls();
     await click(`d:${draftId}:pub`, previewId);
     await refreshCalls();
-    const pub = find("copyMessage", (c) => isChat(c, CHANNEL));
+    const pub = find("sendMessage", (c) => isChat(c, CHANNEL));
     assert.ok(pub, "published to channel");
-    assert.equal(pub.args.from_chat_id, OWNER);
-    assert.equal(pub.args.message_id, previewId);
+    assert.equal(pub.args.text, "سلام دنیا");
     assert.equal(pub.args.disable_notification, undefined);
     assert.equal(pub.args.reply_markup, undefined);
     assert.ok(find("deleteMessage", (c) => isChat(c, OWNER) && c.args.message_id === previewId), "preview removed");
