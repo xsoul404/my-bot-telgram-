@@ -8,6 +8,8 @@ import { UserError, ignoreNotModified } from "./errors";
 import { isClearCommand, parseLinkInput } from "./links";
 import { formatLocal } from "./time";
 import { canEditCaption, canHaveLink, getTimezone, postKeyboard } from "./ui";
+import { editMessageSpoiler } from "./channel";
+import { canSpoiler, parseMeta, serializeMeta } from "./meta";
 
 /** Sends the owner message with edit / delete buttons for a published post. */
 export async function notifyPublished(api: Api, env: Env, post: PostRow, scheduled: boolean): Promise<void> {
@@ -66,6 +68,39 @@ export async function applyPostLink(env: Env, api: Api, post: PostRow, raw: stri
 
   await db.updatePostLink(env, post.id, linkText, linkUrl);
   return { ...post, link_text: linkText, link_url: linkUrl };
+}
+
+/** Toggles the spoiler on a published photo / video / GIF / album. */
+export async function togglePostSpoiler(env: Env, api: Api, post: PostRow): Promise<PostRow> {
+  const meta = parseMeta(post.meta);
+  if (!canSpoiler(post.kind, meta)) throw new UserError(T.spoilerNotSupported);
+
+  const spoiler = !meta.spoiler;
+  const nextMeta = { ...meta, spoiler };
+  const nextPost: PostRow = { ...post, meta: serializeMeta(nextMeta) };
+  const ids = db.parseIds(post.message_ids);
+  const entities = meta.entities && meta.entities.length > 0 ? meta.entities : undefined;
+
+  if (post.kind === "album") {
+    const media = meta.media ?? [];
+    for (let i = 0; i < ids.length; i++) {
+      const item = media[i];
+      if (!item?.fileId) continue;
+      const caption = i === 0 ? post.caption : null;
+      await ignoreNotModified(
+        editMessageSpoiler(api, post.chat_id, ids[i], { type: item.type, fileId: item.fileId }, spoiler, caption, i === 0 ? entities : undefined),
+      );
+    }
+  } else {
+    const item = meta.media?.[0];
+    if (!item?.fileId || !ids[0]) throw new UserError(T.spoilerNotSupported);
+    await ignoreNotModified(
+      editMessageSpoiler(api, post.chat_id, ids[0], { type: item.type, fileId: item.fileId }, spoiler, post.caption, entities, postKeyboard(nextPost)),
+    );
+  }
+
+  await db.updatePostMeta(env, post.id, serializeMeta(nextMeta));
+  return nextPost;
 }
 
 /** Deletes a published post from the channel. */

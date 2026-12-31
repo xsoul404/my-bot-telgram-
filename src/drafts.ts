@@ -7,8 +7,16 @@ import * as T from "./texts";
 import { UserError, friendlyError, ignoreNotModified } from "./errors";
 import { isClearCommand, parseLinkInput } from "./links";
 import { canEditCaption, canHaveLink, draftKeyboard } from "./ui";
-import { sendToChannel } from "./channel";
+import { editMessageSpoiler, sendToChannel } from "./channel";
 import { getChannelId, nowSec } from "./config";
+import {
+  canSpoiler,
+  mediaFromMessage,
+  mediaFromMessages,
+  parseMeta,
+  serializeMeta,
+  type PostMeta,
+} from "./meta";
 
 export function newDraftId(): string {
   const bytes = new Uint8Array(7);
@@ -46,7 +54,12 @@ export async function createPreviewFromMessage(env: Env, api: Api, ownerId: numb
   const kind = detectKind(msg);
   const caption = msg.caption ?? msg.text ?? null;
   const id = newDraftId();
-  const kb = draftKeyboard({ id, kind, link_url: null, link_text: null, silent: 0 });
+  const mediaItem = mediaFromMessage(msg);
+  const meta: PostMeta = {
+    entities: msg.caption_entities ?? msg.entities ?? [],
+    media: mediaItem ? [mediaItem] : [],
+  };
+  const kb = draftKeyboard({ id, kind, link_url: null, link_text: null, silent: 0, meta: serializeMeta(meta) });
 
   let sent;
   try {
@@ -66,6 +79,7 @@ export async function createPreviewFromMessage(env: Env, api: Api, ownerId: numb
     link_text: null,
     link_url: null,
     silent: 0,
+    meta: serializeMeta(meta),
     panel_message_id: null,
     prompt_message_id: null,
     state: "preview",
@@ -88,6 +102,10 @@ export async function createPreviewFromAlbum(
   const ids = messages.map((m) => m.message_id);
   const caption = messages[0].caption ?? null;
   const id = newDraftId();
+  const meta: PostMeta = {
+    entities: messages[0].caption_entities ?? [],
+    media: mediaFromMessages(messages),
+  };
 
   let copiedIds: number[];
   try {
@@ -98,7 +116,14 @@ export async function createPreviewFromAlbum(
     return;
   }
 
-  const kb = draftKeyboard({ id, kind: "album", link_url: null, link_text: null, silent: 0 });
+  const kb = draftKeyboard({
+    id,
+    kind: "album",
+    link_url: null,
+    link_text: null,
+    silent: 0,
+    meta: serializeMeta(meta),
+  });
   let panel;
   try {
     panel = await api.sendMessage(chatId, T.albumPreviewPanel(messages.length), { reply_markup: kb });
@@ -117,6 +142,7 @@ export async function createPreviewFromAlbum(
     link_text: null,
     link_url: null,
     silent: 0,
+    meta: serializeMeta(meta),
     panel_message_id: panel.message_id,
     prompt_message_id: null,
     state: "preview",
@@ -174,6 +200,50 @@ export async function applyDraftCaption(env: Env, api: Api, draft: DraftRow, raw
   }
 
   await db.setDraftCaption(env, draft.id, caption);
+  const meta = parseMeta(draft.meta);
+  await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, entities: [] }));
+}
+
+/** Toggles the spoiler on the preview media and saves the choice for publishing. */
+export async function toggleDraftSpoiler(env: Env, api: Api, draft: DraftRow): Promise<void> {
+  const meta = parseMeta(draft.meta);
+  if (!canSpoiler(draft.kind, meta)) throw new UserError(T.spoilerNotSupported);
+
+  const spoiler = !meta.spoiler;
+  const nextMeta: PostMeta = { ...meta, spoiler };
+  const metaJson = serializeMeta(nextMeta);
+  const ids = db.parseIds(draft.source_message_ids);
+  const entities = meta.entities && meta.entities.length > 0 ? meta.entities : undefined;
+
+  if (draft.kind === "album") {
+    const media = meta.media ?? [];
+    for (let i = 0; i < ids.length; i++) {
+      const item = media[i];
+      if (!item?.fileId) continue;
+      const caption = i === 0 ? draft.caption : null;
+      await ignoreNotModified(
+        editMessageSpoiler(api, draft.source_chat_id, ids[i], { type: item.type, fileId: item.fileId }, spoiler, caption, i === 0 ? entities : undefined),
+      );
+    }
+    await refreshDraftKeyboard(api, { ...draft, meta: metaJson });
+  } else {
+    const item = meta.media?.[0];
+    if (!item?.fileId || !ids[0]) throw new UserError(T.spoilerNotSupported);
+    await ignoreNotModified(
+      editMessageSpoiler(
+        api,
+        draft.source_chat_id,
+        ids[0],
+        { type: item.type, fileId: item.fileId },
+        spoiler,
+        draft.caption,
+        entities,
+        draftKeyboard({ ...draft, meta: metaJson }),
+      ),
+    );
+  }
+
+  await db.setDraftMeta(env, draft.id, metaJson);
 }
 
 /** Sets or removes the link button of the draft preview. */
@@ -203,6 +273,8 @@ export async function publishDraft(env: Env, api: Api, draft: DraftRow): Promise
     linkText: draft.link_text,
     linkUrl: draft.link_url,
     silent: draft.silent === 1,
+    caption: draft.caption,
+    meta: parseMeta(draft.meta),
   });
 
   const postId = await db.insertPost(env, {
@@ -214,6 +286,7 @@ export async function publishDraft(env: Env, api: Api, draft: DraftRow): Promise
     link_text: draft.link_text,
     link_url: draft.link_url,
     silent: draft.silent,
+    meta: draft.meta,
     created_at: nowSec(),
   });
 
@@ -240,6 +313,7 @@ export async function scheduleDraft(env: Env, api: Api, draft: DraftRow, schedul
     link_text: draft.link_text,
     link_url: draft.link_url,
     silent: draft.silent,
+    meta: draft.meta,
     scheduled_at: scheduledAt,
   });
 

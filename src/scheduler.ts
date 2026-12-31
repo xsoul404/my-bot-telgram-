@@ -9,6 +9,7 @@ import { getTimezone } from "./ui";
 import { finalizeAlbum } from "./albums";
 import { notifyPublished } from "./posts";
 import { nowSec } from "./config";
+import { parseMeta } from "./meta";
 
 const MAX_ATTEMPTS = 3;
 
@@ -37,6 +38,8 @@ export async function runScheduled(env: Env): Promise<void> {
         linkText: row.link_text,
         linkUrl: row.link_url,
         silent: row.silent === 1,
+        caption: row.caption,
+        meta: parseMeta(row.meta),
       });
 
       const postId = await db.insertPost(env, {
@@ -48,6 +51,7 @@ export async function runScheduled(env: Env): Promise<void> {
         link_text: row.link_text,
         link_url: row.link_url,
         silent: row.silent,
+        meta: row.meta,
         created_at: nowSec(),
       });
       await db.markScheduledSent(env, row.id, JSON.stringify(messageIds));

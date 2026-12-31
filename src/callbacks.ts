@@ -17,8 +17,10 @@ import {
   deleteDraftPreview,
   publishDraft,
   refreshDraftKeyboard,
+  toggleDraftSpoiler,
 } from "./drafts";
-import { deletePost, notifyPublished } from "./posts";
+import { parseMeta } from "./meta";
+import { deletePost, notifyPublished, togglePostSpoiler } from "./posts";
 import { renderScheduledList } from "./scheduled-list";
 import { getScheduled, cancelScheduled } from "./db";
 
@@ -106,6 +108,12 @@ async function handleDraftCallback(ctx: Context, env: Env, id: string, action: s
       await answer(ctx, T.linkRemoved);
       return;
     }
+    case "spl": {
+      await toggleDraftSpoiler(env, ctx.api, draft);
+      const spoiler = Boolean(parseMeta((await db.getDraft(env, draft.id))?.meta).spoiler);
+      await answer(ctx, spoiler ? T.spoilerOn : T.spoilerOff);
+      return;
+    }
     case "sil": {
       const silent = draft.silent ? 0 : 1;
       await db.setDraftSilent(env, draft.id, silent);
@@ -159,6 +167,16 @@ async function handlePostCallback(ctx: Context, env: Env, postId: number, action
       }
       await answer(ctx);
       await promptPost(ctx, env, post, "post_link", T.askPostLink);
+      return;
+    }
+    case "spl": {
+      const updated = await togglePostSpoiler(env, ctx.api, post);
+      if (uiMsg) {
+        await ctx.api
+          .editMessageReplyMarkup(uiChat, uiMsg, { reply_markup: postKeyboard(updated) })
+          .catch(() => {});
+      }
+      await answer(ctx, parseMeta(updated.meta).spoiler ? T.spoilerOn : T.spoilerOff);
       return;
     }
     case "del": {

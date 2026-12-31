@@ -151,6 +151,10 @@ async function waitFor(check, label, timeoutMs = 10000) {
     }
     await sleep(150);
   }
+  if (process.env.DEBUG_E2E) {
+    console.error("--- calls on timeout ---");
+    for (const c of calls) console.error(c.method, JSON.stringify(c.args).slice(0, 300));
+  }
   throw new Error(`timeout waiting for ${label}${lastError ? ": " + lastError.message : ""}`);
 }
 
@@ -385,9 +389,7 @@ async function main() {
     const copiedIds = albumCopy.result.map((r) => r.message_id);
     const panel = await waitFor((cs) => cs.find((c) => c.method === "sendMessage" && isChat(c, OWNER) && String(c.args.text).includes("پیشنمایش آلبوم")), "album panel");
     const panelId = panel.result.message_id;
-    for (const id of ids) {
-      assert.ok(find("deleteMessage", (c) => isChat(c, OWNER) && c.args.message_id === id), "album original deleted " + id);
-    }
+    await waitFor((cs) => ids.every((id) => cs.some((c) => c.method === "deleteMessage" && isChat(c, OWNER) && c.args.message_id === id)), "album originals deleted");
     const draftId = draftIdOf(panel);
     assert.ok(!cbData(panel).some((d) => d.endsWith(":lnk")), "no link button for album");
     assert.ok(cbData(panel).some((d) => d.endsWith(":cap")), "caption button for album");
@@ -419,7 +421,7 @@ async function main() {
     const prompt = lastBotMessage(OWNER);
     assert.ok(prompt.args.text.includes("Asia/Tehran"));
     const target = now() + 5;
-    await sendMessage({ text: formatInTz(target, "Asia/Tehran") });
+    await sendMessage({ text: formatInTz(target, "Asia/Tehran").slice(0, 19) });
     await refreshCalls();
     const okMsg = lastBotMessage(OWNER);
     assert.ok(okMsg.args.text.includes("زمانبندی ثبت شد"), "schedule confirmation: " + okMsg.args.text);
@@ -475,7 +477,7 @@ async function main() {
 
     // valid time: 30s ahead (also with Persian digits)
     const target = now() + 30;
-    const persian = formatInTz(target, "Asia/Tehran").slice(0, 16).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+    const persian = formatInTz(target, "Asia/Tehran").slice(0, 19).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
     await sendMessage({ text: persian });
     await refreshCalls();
     const okMsg = lastBotMessage(OWNER);
@@ -512,7 +514,7 @@ async function main() {
     await click(`d:${draftId3}:sch`, preview3);
     await refreshCalls();
     const target3 = now() + 4;
-    await sendMessage({ text: formatInTz(target3, "Asia/Tehran") });
+    await sendMessage({ text: formatInTz(target3, "Asia/Tehran").slice(0, 19) });
     await refreshCalls();
     sid3 = scheduledIdOf(lastBotMessage(OWNER));
 
@@ -663,6 +665,147 @@ async function main() {
     await refreshCalls();
     assert.ok(lastBotMessage(OWNER).args.text.includes("پشتیبانی نمیشود"), "service message refused");
     log("unsupported content refused");
+  }
+
+  // --- 8) spoiler toggle: photos, videos, GIFs and albums ---
+  {
+    // text has no spoiler button
+    await resetCalls();
+    await sendMessage({ text: "سلام" });
+    await refreshCalls();
+    const textPreview = find("copyMessage", (c) => isChat(c, OWNER));
+    assert.ok(!cbData(textPreview).some((d) => d.endsWith(":spl")), "no spoiler button for text");
+
+    // single photo: toggle spoiler on and publish with sendPhoto
+    await resetCalls();
+    const input = await sendMessage({
+      photo: [{ file_id: "small-photo", file_unique_id: "s1", width: 10, height: 10 }, { file_id: "spoiler-photo", file_unique_id: "s2", width: 100, height: 100 }],
+      caption: "عکس مخفی",
+    });
+    await refreshCalls();
+    const preview = find("copyMessage", (c) => isChat(c, OWNER));
+    const previewId = preview.result.message_id;
+    const draftId = draftIdOf(preview);
+    assert.ok(cbData(preview).includes(`d:${draftId}:spl`), "spoiler button shown for photo");
+
+    await resetCalls();
+    await click(`d:${draftId}:spl`, previewId);
+    await refreshCalls();
+    const mediaEdit = find("editMessageMedia", (c) => isChat(c, OWNER) && c.args.message_id === previewId);
+    assert.ok(mediaEdit, "preview media edited for spoiler");
+    assert.equal(mediaEdit.args.media.type, "photo");
+    assert.equal(mediaEdit.args.media.media, "spoiler-photo", "largest photo file id used");
+    assert.equal(mediaEdit.args.media.has_spoiler, true);
+    assert.equal(mediaEdit.args.media.caption, "عکس مخفی");
+    assert.ok(cbData(mediaEdit).includes(`d:${draftId}:spl`), "keyboard kept after media edit");
+    assert.ok(buttons(mediaEdit).some((b) => b.text.includes("روشن")), "spoiler label on");
+
+    // toggle off then on again
+    await resetCalls();
+    await click(`d:${draftId}:spl`, previewId);
+    await refreshCalls();
+    assert.ok(find("editMessageMedia", (c) => c.args.media.has_spoiler === false), "spoiler toggled off");
+    const offAnswer = find("answerCallbackQuery", (c) => String(c.args.text ?? "").includes("خاموش"));
+    assert.ok(offAnswer, "spoiler off answer");
+
+    await resetCalls();
+    await click(`d:${draftId}:spl`, previewId);
+    await refreshCalls();
+    assert.ok(find("editMessageMedia", (c) => c.args.media.has_spoiler === true), "spoiler back on");
+
+    await resetCalls();
+    await click(`d:${draftId}:pub`, previewId);
+    await refreshCalls();
+    const pub = find("sendPhoto", (c) => isChat(c, CHANNEL));
+    assert.ok(pub, "spoiler photo sent with sendPhoto");
+    assert.equal(pub.args.photo, "spoiler-photo");
+    assert.equal(pub.args.has_spoiler, true);
+    assert.equal(pub.args.caption, "عکس مخفی");
+    assert.ok(find("deleteMessage", (c) => isChat(c, OWNER) && c.args.message_id === previewId), "preview removed");
+    const confirm = lastBotMessage(OWNER);
+    assert.ok(confirm.args.text.includes("منتشر شد"));
+    const spoilerPostId = postIdOf(confirm);
+    // toggle spoiler off on the published post in the channel
+    await resetCalls();
+    await click(`p:${spoilerPostId}:spl`, confirm.result.message_id);
+    await refreshCalls();
+    const channelMediaEdit = find("editMessageMedia", (c) => isChat(c, CHANNEL));
+    assert.ok(channelMediaEdit, "published media edited for spoiler");
+    assert.equal(channelMediaEdit.args.media.has_spoiler, false);
+    assert.equal(channelMediaEdit.args.media.media, "spoiler-photo");
+    assert.ok(cbData(channelMediaEdit).includes(`p:${spoilerPostId}:spl`), "post controls kept");
+    assert.ok(find("answerCallbackQuery", (c) => String(c.args.text ?? "").includes("خاموش")), "spoiler off answer");
+    // clean up
+    await resetCalls();
+    await click(`p:${spoilerPostId}:dely`, confirm.result.message_id);
+    await refreshCalls();
+
+    // video and GIF use sendVideo/sendAnimation
+    for (const [kind, field, method] of [["video", "video", "sendVideo"], ["animation", "animation", "sendAnimation"]]) {
+      await resetCalls();
+      const mediaInput = await sendMessage({ [field]: { file_id: `${kind}-file`, file_unique_id: kind, width: 10, height: 10, duration: 1 }, caption: kind });
+      await refreshCalls();
+      const pv = find("copyMessage", (c) => isChat(c, OWNER));
+      const pvId = pv.result.message_id;
+      const did = draftIdOf(pv);
+      assert.ok(cbData(pv).includes(`d:${did}:spl`), "spoiler button for " + kind);
+      await resetCalls();
+      await click(`d:${did}:spl`, pvId);
+      await refreshCalls();
+      assert.ok(find("editMessageMedia", (c) => c.args.media.type === kind && c.args.media.has_spoiler === true), "media edited for " + kind);
+      await resetCalls();
+      await click(`d:${did}:pub`, pvId);
+      await refreshCalls();
+      const sent = find(method, (c) => isChat(c, CHANNEL));
+      assert.ok(sent, method + " used");
+      assert.equal(sent.args[field], `${kind}-file`);
+      assert.equal(sent.args.has_spoiler, true);
+      const c2 = lastBotMessage(OWNER);
+      const pid = postIdOf(c2);
+      await resetCalls();
+      await click(`p:${pid}:dely`, c2.result.message_id);
+      await refreshCalls();
+    }
+
+    // document: no spoiler button
+    await resetCalls();
+    await sendMessage({ document: { file_id: "doc-1", file_unique_id: "d1", file_name: "a.pdf" }, caption: "فایل" });
+    await refreshCalls();
+    const docPreview = find("copyMessage", (c) => isChat(c, OWNER));
+    assert.ok(!cbData(docPreview).some((d) => d.endsWith(":spl")), "no spoiler button for document");
+
+    // album of photos: spoiler on all items, publish with sendMediaGroup
+    await resetCalls();
+    const aIds = [];
+    aIds.push(await sendMessage({ media_group_id: "grp-spl", photo: [{ file_id: "spl-a1", file_unique_id: "spl-a1", width: 10, height: 10 }], caption: "آلبوم مخفی" }));
+    aIds.push(await sendMessage({ media_group_id: "grp-spl", photo: [{ file_id: "spl-a2", file_unique_id: "spl-a2", width: 10, height: 10 }] }));
+    const albumCopy = await waitFor((cs) => cs.find((c) => c.method === "copyMessages" && isChat(c, OWNER)), "album preview");
+    const copiedIds = albumCopy.result.map((r) => r.message_id);
+    const panel = await waitFor((cs) => cs.find((c) => c.method === "sendMessage" && isChat(c, OWNER) && JSON.stringify(c.args.reply_markup ?? {}).includes(":spl")), "album panel");
+    const panelId = panel.result.message_id;
+    const albumDraftId = draftIdOf(panel);
+    assert.ok(cbData(panel).includes(`d:${albumDraftId}:spl`), "spoiler button on album panel");
+
+    await resetCalls();
+    await click(`d:${albumDraftId}:spl`, panelId);
+    await refreshCalls();
+    const albumMediaEdits = all("editMessageMedia", (c) => isChat(c, OWNER));
+    assert.equal(albumMediaEdits.length, 2, "both album items edited");
+    assert.ok(albumMediaEdits.every((c) => c.args.media.has_spoiler === true), "all items spoilered");
+    assert.ok(albumMediaEdits.some((c) => c.args.media.caption === "آلبوم مخفی"), "caption kept on first item");
+    const panelEdit = find("editMessageReplyMarkup", (c) => isChat(c, OWNER) && c.args.message_id === panelId);
+    assert.ok(panelEdit && buttons(panelEdit).some((b) => b.text.includes("روشن")), "album panel shows spoiler on");
+
+    await resetCalls();
+    await click(`d:${albumDraftId}:pub`, panelId);
+    await refreshCalls();
+    const group = find("sendMediaGroup", (c) => isChat(c, CHANNEL));
+    assert.ok(group, "album sent with sendMediaGroup");
+    assert.equal(group.args.media.length, 2);
+    assert.deepEqual(group.args.media.map((m) => m.media), ["spl-a1", "spl-a2"]);
+    assert.ok(group.args.media.every((m) => m.has_spoiler === true), "album items have spoiler");
+    assert.equal(group.args.media[0].caption, "آلبوم مخفی");
+    log("spoiler toggle for photo, video, GIF and album");
   }
 
   console.log("\nALL E2E TESTS PASSED");

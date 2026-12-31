@@ -14,6 +14,7 @@ export interface DraftRow {
   link_text: string | null;
   link_url: string | null;
   silent: number;
+  meta: string | null;
   panel_message_id: number | null;
   prompt_message_id: number | null;
   state: DraftState;
@@ -30,6 +31,7 @@ export interface PostRow {
   link_text: string | null;
   link_url: string | null;
   silent: number;
+  meta: string | null;
   created_at: number;
 }
 
@@ -44,6 +46,7 @@ export interface ScheduledRow {
   link_text: string | null;
   link_url: string | null;
   silent: number;
+  meta: string | null;
   scheduled_at: number;
   status: string;
   attempts: number;
@@ -100,8 +103,8 @@ export async function setSetting(env: Env, key: string, value: string): Promise<
 export async function insertDraft(env: Env, d: DraftRow): Promise<void> {
   await env.DB.prepare(
     `INSERT INTO drafts (id, owner_id, source_chat_id, source_message_ids, kind, caption, link_text, link_url,
-       silent, panel_message_id, prompt_message_id, state, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       silent, meta, panel_message_id, prompt_message_id, state, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       d.id,
@@ -113,6 +116,7 @@ export async function insertDraft(env: Env, d: DraftRow): Promise<void> {
       d.link_text,
       d.link_url,
       d.silent,
+      d.meta,
       d.panel_message_id,
       d.prompt_message_id,
       d.state,
@@ -162,6 +166,10 @@ export async function setDraftSilent(env: Env, id: string, silent: number): Prom
   await env.DB.prepare("UPDATE drafts SET silent = ? WHERE id = ?").bind(silent, id).run();
 }
 
+export async function setDraftMeta(env: Env, id: string, meta: string): Promise<void> {
+  await env.DB.prepare("UPDATE drafts SET meta = ? WHERE id = ?").bind(meta, id).run();
+}
+
 export async function deleteDraft(env: Env, id: string): Promise<void> {
   await env.DB.prepare("DELETE FROM drafts WHERE id = ?").bind(id).run();
 }
@@ -181,15 +189,16 @@ export interface NewPost {
   link_text: string | null;
   link_url: string | null;
   silent: number;
+  meta: string | null;
   created_at: number;
 }
 
 export async function insertPost(env: Env, p: NewPost): Promise<number> {
   const res = await env.DB.prepare(
-    `INSERT INTO posts (owner_id, chat_id, message_ids, kind, caption, link_text, link_url, silent, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO posts (owner_id, chat_id, message_ids, kind, caption, link_text, link_url, silent, meta, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(p.owner_id, p.chat_id, p.message_ids, p.kind, p.caption, p.link_text, p.link_url, p.silent, p.created_at)
+    .bind(p.owner_id, p.chat_id, p.message_ids, p.kind, p.caption, p.link_text, p.link_url, p.silent, p.meta, p.created_at)
     .run();
   return Number(res.meta.last_row_id);
 }
@@ -204,6 +213,10 @@ export async function updatePostCaption(env: Env, id: number, caption: string): 
 
 export async function updatePostLink(env: Env, id: number, text: string | null, url: string | null): Promise<void> {
   await env.DB.prepare("UPDATE posts SET link_text = ?, link_url = ? WHERE id = ?").bind(text, url, id).run();
+}
+
+export async function updatePostMeta(env: Env, id: number, meta: string): Promise<void> {
+  await env.DB.prepare("UPDATE posts SET meta = ? WHERE id = ?").bind(meta, id).run();
 }
 
 export async function deletePost(env: Env, id: number): Promise<void> {
@@ -252,14 +265,15 @@ export interface NewScheduled {
   link_text: string | null;
   link_url: string | null;
   silent: number;
+  meta: string | null;
   scheduled_at: number;
 }
 
 export async function insertScheduled(env: Env, s: NewScheduled): Promise<number> {
   const res = await env.DB.prepare(
     `INSERT INTO scheduled_posts (owner_id, chat_id, source_chat_id, source_message_ids, kind, caption,
-       link_text, link_url, silent, scheduled_at, status, attempts, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)`,
+       link_text, link_url, silent, meta, scheduled_at, status, attempts, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)`,
   )
     .bind(
       s.owner_id,
@@ -271,6 +285,7 @@ export async function insertScheduled(env: Env, s: NewScheduled): Promise<number
       s.link_text,
       s.link_url,
       s.silent,
+      s.meta,
       s.scheduled_at,
       nowSec(),
     )

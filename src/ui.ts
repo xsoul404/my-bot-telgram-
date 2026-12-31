@@ -4,6 +4,7 @@ import type { Env } from "./types";
 import { formatLocal, isValidTimeZone } from "./time";
 import * as db from "./db";
 import * as T from "./texts";
+import { canSpoiler, parseMeta } from "./meta";
 
 const CAPTION_KINDS = new Set(["text", "photo", "video", "animation", "document", "audio", "voice"]);
 
@@ -22,8 +23,11 @@ export function truncate(text: string, max: number): string {
   return chars.length > max ? chars.slice(0, max).join("") + "…" : text;
 }
 
-export function draftKeyboard(d: Pick<DraftRow, "id" | "kind" | "link_url" | "link_text" | "silent">): InlineKeyboard {
+export function draftKeyboard(
+  d: Pick<DraftRow, "id" | "kind" | "link_url" | "link_text" | "silent" | "meta">,
+): InlineKeyboard {
   const kb = new InlineKeyboard();
+  const meta = parseMeta(d.meta);
   kb.text("📤 انتشار فوری", `d:${d.id}:pub`).text("🕒 زمانبندی", `d:${d.id}:sch`).row();
 
   let middle = 0;
@@ -40,13 +44,18 @@ export function draftKeyboard(d: Pick<DraftRow, "id" | "kind" | "link_url" | "li
 
   if (d.link_url && canHaveLink(d.kind)) kb.text("✖️ حذف دکمه لینک", `d:${d.id}:lndel`).row();
 
+  if (canSpoiler(d.kind, meta)) {
+    kb.text(meta.spoiler ? "🙈 حالت مخفی: روشن ✓" : "🙈 حالت مخفی: خاموش", `d:${d.id}:spl`).row();
+  }
+
   kb.text(d.silent ? "🔕 ارسال بیصدا: روشن ✓" : "🔕 ارسال بیصدا: خاموش", `d:${d.id}:sil`).row();
   kb.text("❌ لغو", `d:${d.id}:can`);
   return kb;
 }
 
-export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url">): InlineKeyboard {
+export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "meta">): InlineKeyboard {
   const kb = new InlineKeyboard();
+  const meta = parseMeta(p.meta);
   let count = 0;
   if (canEditCaption(p.kind)) {
     kb.text(p.kind === "text" ? "✏️ ویرایش متن" : "✏️ ویرایش کپشن", `p:${p.id}:cap`);
@@ -57,6 +66,9 @@ export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url">): Inli
     count++;
   }
   if (count > 0) kb.row();
+  if (canSpoiler(p.kind, meta)) {
+    kb.text(meta.spoiler ? "🙈 حالت مخفی: روشن ✓" : "🙈 حالت مخفی: خاموش", `p:${p.id}:spl`).row();
+  }
   kb.text("🗑 حذف پست", `p:${p.id}:del`);
   return kb;
 }

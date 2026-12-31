@@ -1,8 +1,9 @@
 import type { Api } from "grammy";
-import type { InlineKeyboardMarkup } from "grammy/types";
+import type { InlineKeyboardMarkup, InputMedia, InputMediaPhoto, InputMediaVideo } from "grammy/types";
 import type { Env } from "./types";
 import { getChannelId } from "./config";
 import { canHaveLink } from "./ui";
+import { canSpoiler, type PostMeta } from "./meta";
 
 export interface OutgoingSource {
   kind: string;
@@ -12,12 +13,17 @@ export interface OutgoingSource {
   linkText: string | null;
   linkUrl: string | null;
   silent: boolean;
+  caption: string | null;
+  meta: PostMeta;
 }
 
 /**
  * Publishes a preview copy to the channel with copyMessage / copyMessages.
  * Telegram copies the media on its side: nothing is uploaded again and the
  * caption and formatting stay exactly as in the preview.
+ *
+ * Photos, videos and GIFs with a spoiler need sendPhoto / sendVideo /
+ * sendAnimation / sendMediaGroup because copyMessage has no has_spoiler field.
  */
 export async function sendToChannel(api: Api, env: Env, src: OutgoingSource): Promise<number[]> {
   const channel = getChannelId(env);
@@ -25,6 +31,39 @@ export async function sendToChannel(api: Api, env: Env, src: OutgoingSource): Pr
   if (src.messageIds.length === 0) throw new Error("پیام مبدأ پیدا نشد.");
 
   const disable_notification = src.silent || undefined;
+  const entities = src.meta.entities && src.meta.entities.length > 0 ? src.meta.entities : undefined;
+
+  if (src.meta.spoiler && canSpoiler(src.kind, src.meta)) {
+    const media = src.meta.media ?? [];
+    if (src.kind === "album") {
+      const input: Array<InputMediaPhoto | InputMediaVideo> = media.map((item, i) => {
+        const entry: InputMediaPhoto | InputMediaVideo = {
+          type: item.type === "video" ? "video" : "photo",
+          media: item.fileId!,
+          has_spoiler: true,
+        };
+        if (i === 0 && src.caption) {
+          entry.caption = src.caption;
+          if (entities) entry.caption_entities = entities;
+        }
+        return entry;
+      });
+      const sent = await api.sendMediaGroup(channel, input, { disable_notification });
+      return sent.map((m) => m.message_id);
+    }
+    const fileId = media[0]?.fileId;
+    if (!fileId) throw new Error("فایل رسانه پیدا نشد.");
+    const opts = {
+      ...(src.caption ? { caption: src.caption, caption_entities: entities } : {}),
+      has_spoiler: true,
+      disable_notification,
+    };
+    let sent;
+    if (src.kind === "photo") sent = await api.sendPhoto(channel, fileId, opts);
+    else if (src.kind === "video") sent = await api.sendVideo(channel, fileId, opts);
+    else sent = await api.sendAnimation(channel, fileId, opts);
+    return [sent.message_id];
+  }
 
   if (src.kind === "album") {
     const sent = await api.copyMessages(channel, src.chatId, src.messageIds, { disable_notification });
@@ -40,4 +79,24 @@ export async function sendToChannel(api: Api, env: Env, src: OutgoingSource): Pr
     reply_markup,
   });
   return [sent.message_id];
+}
+
+/** Edits the media of one preview / published message (used for the spoiler toggle). */
+export async function editMessageSpoiler(
+  api: Api,
+  chatId: number | string,
+  messageId: number,
+  item: { type: string; fileId: string },
+  spoiler: boolean,
+  caption: string | null,
+  entities: Array<import("grammy/types").MessageEntity> | undefined,
+  replyMarkup?: InlineKeyboardMarkup,
+): Promise<void> {
+  const media: InputMedia = {
+    type: item.type as "photo" | "video" | "animation",
+    media: item.fileId,
+    has_spoiler: spoiler,
+    ...(caption ? { caption, ...(entities && entities.length > 0 ? { caption_entities: entities } : {}) } : {}),
+  };
+  await api.editMessageMedia(chatId, messageId, media, { reply_markup: replyMarkup });
 }

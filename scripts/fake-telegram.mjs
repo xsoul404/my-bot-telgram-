@@ -77,12 +77,24 @@ const handlers = {
     if (a.reply_markup !== undefined) msg.reply_markup = a.reply_markup;
     return msg;
   },
+  editMessageMedia: (a) => {
+    const msg = makeMessage(a.chat_id, { edit_date: 1 });
+    msg.message_id = a.message_id;
+    if (a.reply_markup !== undefined) msg.reply_markup = a.reply_markup;
+    return msg;
+  },
+  sendPhoto: (a) => makeMessage(a.chat_id, { photo: [{ file_id: a.photo, file_unique_id: a.photo, width: 10, height: 10 }] }),
+  sendVideo: (a) => makeMessage(a.chat_id, { video: { file_id: a.video, file_unique_id: a.video, width: 10, height: 10, duration: 1 } }),
+  sendAnimation: (a) => makeMessage(a.chat_id, { animation: { file_id: a.animation, file_unique_id: a.animation, width: 10, height: 10, duration: 1 } }),
+  sendMediaGroup: (a) => (a.media ?? []).map(() => makeMessage(a.chat_id)),
   editMessageReplyMarkup: (a) => {
     const msg = makeMessage(a.chat_id, { edit_date: 1 });
     msg.message_id = a.message_id;
     msg.reply_markup = a.reply_markup;
     return msg;
   },
+  pinChatMessage: () => true,
+  unpinChatMessage: () => true,
   deleteMessage: () => true,
   deleteMessages: () => true,
   answerCallbackQuery: () => true,
