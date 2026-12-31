@@ -98,6 +98,15 @@ async function handleDraftCallback(ctx: Context, env: Env, id: string, action: s
       await promptDraft(ctx, env, draft, "await_link", T.askLink);
       return;
     }
+    case "wrd": {
+      if (!canEditCaption(draft.kind)) {
+        await answer(ctx, T.captionNotSupported, true);
+        return;
+      }
+      await answer(ctx);
+      await promptDraft(ctx, env, draft, "await_word", T.askWordLink);
+      return;
+    }
     case "lndel": {
       if (!draft.link_url) {
         await answer(ctx, T.noLink);
@@ -177,6 +186,15 @@ async function handlePostCallback(ctx: Context, env: Env, postId: number, action
           .catch(() => {});
       }
       await answer(ctx, parseMeta(updated.meta).spoiler ? T.spoilerOn : T.spoilerOff);
+      return;
+    }
+    case "wrd": {
+      if (!canEditCaption(post.kind)) {
+        await answer(ctx, T.captionNotSupported, true);
+        return;
+      }
+      await answer(ctx);
+      await promptPost(ctx, env, post, "post_wordlink", T.askPostWordLink);
       return;
     }
     case "del": {

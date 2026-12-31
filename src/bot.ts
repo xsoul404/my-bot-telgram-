@@ -10,11 +10,12 @@ import { getTimezone, scheduledCancelKeyboard } from "./ui";
 import {
   applyDraftCaption,
   applyDraftLink,
+  applyDraftWordLink,
   createPreviewFromMessage,
   detectKind,
   scheduleDraft,
 } from "./drafts";
-import { applyPostCaption, applyPostLink } from "./posts";
+import { applyPostCaption, applyPostLink, applyPostWordLink } from "./posts";
 import { collectAlbumMessage } from "./albums";
 import { handleCallback } from "./callbacks";
 import { renderScheduledList } from "./scheduled-list";
@@ -176,6 +177,8 @@ async function handleDraftInput(
   try {
     if (draft.state === "await_caption") {
       await applyDraftCaption(env, ctx.api, draft, text, entities);
+    } else if (draft.state === "await_word") {
+      await applyDraftWordLink(env, ctx.api, draft, text);
     } else if (draft.state === "await_link") {
       await applyDraftLink(env, ctx.api, draft, text);
     } else if (draft.state === "await_time") {
@@ -232,6 +235,7 @@ async function handlePendingEditInput(
 
   try {
     if (pending.action === "post_caption") await applyPostCaption(env, ctx.api, post, text, entities);
+    else if (pending.action === "post_wordlink") await applyPostWordLink(env, ctx.api, post, text);
     else if (pending.action === "post_link") await applyPostLink(env, ctx.api, post, text);
   } catch (err) {
     if (err instanceof UserError) {

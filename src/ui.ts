@@ -40,6 +40,10 @@ export function draftKeyboard(
     kb.text(label, `d:${d.id}:lnk`);
     middle++;
   }
+  if (canEditCaption(d.kind)) {
+    kb.text("🔗 لینک‌کردن یک کلمه", `d:${d.id}:wrd`);
+    middle++;
+  }
   if (middle > 0) kb.row();
 
   if (d.link_url && canHaveLink(d.kind)) kb.text("✖️ حذف دکمه لینک", `d:${d.id}:lndel`).row();
@@ -63,6 +67,10 @@ export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "meta
   }
   if (canHaveLink(p.kind)) {
     kb.text(p.link_url ? "🔗 تغییر دکمه لینک" : "🔗 افزودن دکمه لینک", `p:${p.id}:lnk`);
+    count++;
+  }
+  if (canEditCaption(p.kind)) {
+    kb.text("🔗 لینک‌کردن یک کلمه", `p:${p.id}:wrd`);
     count++;
   }
   if (count > 0) kb.row();

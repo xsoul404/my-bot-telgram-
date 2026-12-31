@@ -30,6 +30,13 @@ export const timeFormatError = (tz: string) =>
 export const timePastError = (tz: string) =>
   `⏰ این زمان گذشته است. یک زمان آینده به وقت ${tz} بفرست.\nمثال: 2026-01-05 20:30`;
 export const linkRemoved = "دکمه لینک حذف شد.";
+export const askWordLink =
+  "🔗 کلمه و لینک را در یک پیام بفرست:\nکلمه | لینک\nمثال: کانال ما | https://t.me/example\nبرای حذف همه لینکهای داخل متن، «حذف» بفرست.\nبرای انصراف /cancel را بفرست.";
+export const askPostWordLink =
+  "🔗 کلمه و لینک جدید را در یک پیام بفرست:\nکلمه | لینک\nمثال: کانال ما | https://t.me/example\nبرای حذف همه لینکهای داخل متن، «حذف» بفرست.\nبرای انصراف /cancel را بفرست.";
+export const wordNotFound = (word: string) => `کلمه «${word}» در متن پیدا نشد.`;
+export const wordLinkFormatError =
+  "قالب درست نیست. کلمه و لینک را با علامت | جدا کن:\nمثال: کانال ما | https://t.me/example";
 export const noLink = "دکمه لینک وجود ندارد.";
 export const silentOn = "🔕 ارسال بیصدا روشن شد.";
 export const spoilerOn = "🙈 حالت مخفی (اسپویلر) روشن شد.";

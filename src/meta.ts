@@ -1,4 +1,6 @@
 import type { Message, MessageEntity } from "grammy/types";
+import { UserError } from "./errors";
+import * as T from "./texts";
 
 /** Media file reference kept so a preview can be re-sent or edited later. */
 export interface MediaItem {
@@ -49,6 +51,45 @@ export function mediaFromMessages(msgs: Message[]): MediaItem[] {
     if (item) out.push(item);
   }
   return out;
+}
+
+/**
+ * Adds a text_link entity for `word` (first occurrence) while keeping every
+ * other entity. Entities that overlap the word are split around it.
+ */
+export function linkWordInText(
+  text: string,
+  entities: MessageEntity[],
+  word: string,
+  url: string,
+): MessageEntity[] {
+  const start = text.indexOf(word);
+  if (start === -1) throw new UserError(T.wordNotFound(word));
+  const end = start + word.length;
+
+  const result: MessageEntity[] = [];
+  for (const e of entities) {
+    if (e.type === "text_link") {
+      // Drop any previous link that overlaps the chosen word.
+      if (e.offset + e.length <= start || e.offset >= end) result.push(e);
+      continue;
+    }
+    const eStart = e.offset;
+    const eEnd = e.offset + e.length;
+    if (eEnd <= start || eStart >= end) {
+      result.push(e);
+    } else if (eStart < start && eEnd > end) {
+      result.push({ ...e, offset: eStart, length: start - eStart });
+      result.push({ ...e, offset: end, length: eEnd - end });
+    } else if (eStart < start && eEnd > start) {
+      result.push({ ...e, offset: eStart, length: start - eStart });
+    } else if (eStart < end && eEnd > end) {
+      result.push({ ...e, offset: end, length: eEnd - end });
+    }
+    // entities fully inside the word are dropped (the link replaces them)
+  }
+  result.push({ type: "text_link", offset: start, length: word.length, url });
+  return result.filter((e) => e.length > 0);
 }
 
 /** Spoiler can be set only on photos, videos and GIFs (animations). */

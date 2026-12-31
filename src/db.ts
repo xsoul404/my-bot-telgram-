@@ -2,7 +2,7 @@ import type { Message } from "grammy/types";
 import type { Env } from "./types";
 import { nowSec } from "./config";
 
-export type DraftState = "preview" | "await_caption" | "await_link" | "await_time";
+export type DraftState = "preview" | "await_caption" | "await_link" | "await_word" | "await_time";
 
 export interface DraftRow {
   id: string;

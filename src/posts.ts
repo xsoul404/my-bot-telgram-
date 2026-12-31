@@ -5,11 +5,11 @@ import type { PostRow } from "./db";
 import * as db from "./db";
 import * as T from "./texts";
 import { UserError, ignoreNotModified } from "./errors";
-import { isClearCommand, parseLinkInput } from "./links";
+import { isClearCommand, parseLinkInput, parseWordLinkInput } from "./links";
 import { formatLocal } from "./time";
 import { canEditCaption, canHaveLink, getTimezone, postKeyboard } from "./ui";
 import { editMessageSpoiler } from "./channel";
-import { canSpoiler, parseMeta, serializeMeta } from "./meta";
+import { canSpoiler, linkWordInText, parseMeta, serializeMeta } from "./meta";
 
 /** Sends the owner message with edit / delete buttons for a published post. */
 export async function notifyPublished(api: Api, env: Env, post: PostRow, scheduled: boolean): Promise<void> {
@@ -60,6 +60,47 @@ export async function applyPostCaption(
   }
 
   await db.updatePostCaption(env, post.id, caption);
+  await db.updatePostMeta(env, post.id, updated.meta!);
+  return updated;
+}
+
+/** Links one word of a published post to a URL, keeping other formatting. */
+export async function applyPostWordLink(env: Env, api: Api, post: PostRow, raw: string): Promise<PostRow> {
+  if (!canEditCaption(post.kind)) throw new UserError(T.captionNotSupported);
+  const msgId = db.parseIds(post.message_ids)[0];
+  if (!msgId) throw new UserError(T.postNotFound);
+  if (!post.caption) throw new UserError(T.emptyTextError);
+
+  const meta = parseMeta(post.meta);
+  const current = meta.entities ?? [];
+
+  let entities: import("grammy/types").MessageEntity[];
+  if (isClearCommand(raw)) {
+    entities = current.filter((e) => e.type !== "text_link");
+  } else {
+    const parsed = parseWordLinkInput(raw);
+    if (!parsed) throw new UserError(T.wordLinkFormatError);
+    entities = linkWordInText(post.caption, current, parsed.word, parsed.url);
+  }
+
+  const updated: PostRow = { ...post, meta: serializeMeta({ ...meta, entities }) };
+  const captionEntities = entities.length > 0 ? entities : undefined;
+  if (post.kind === "text") {
+    await ignoreNotModified(
+      api.editMessageText(post.chat_id, msgId, post.caption, {
+        ...(captionEntities ? { entities: captionEntities } : {}),
+        reply_markup: postKeyboard(updated),
+      }),
+    );
+  } else {
+    await ignoreNotModified(
+      api.editMessageCaption(post.chat_id, msgId, {
+        caption: post.caption,
+        ...(captionEntities ? { caption_entities: captionEntities } : {}),
+        reply_markup: postKeyboard(updated),
+      }),
+    );
+  }
   await db.updatePostMeta(env, post.id, updated.meta!);
   return updated;
 }

@@ -5,12 +5,13 @@ import type { DraftRow, PostRow, ScheduledRow } from "./db";
 import * as db from "./db";
 import * as T from "./texts";
 import { UserError, friendlyError, ignoreNotModified } from "./errors";
-import { isClearCommand, parseLinkInput } from "./links";
+import { isClearCommand, parseLinkInput, parseWordLinkInput } from "./links";
 import { canEditCaption, canHaveLink, draftKeyboard } from "./ui";
 import { editMessageSpoiler, sendToChannel } from "./channel";
 import { getChannelId, nowSec } from "./config";
 import {
   canSpoiler,
+  linkWordInText,
   mediaFromMessage,
   mediaFromMessages,
   parseMeta,
@@ -281,6 +282,66 @@ export async function applyDraftLink(env: Env, api: Api, draft: DraftRow, raw: s
   // Update the buttons first: if Telegram rejects the URL, the draft stays unchanged.
   await refreshDraftKeyboard(api, { ...draft, link_text: linkText, link_url: linkUrl });
   await db.setDraftLink(env, draft.id, linkText, linkUrl);
+}
+
+/**
+ * Turns one word of the caption / text into a clickable link while keeping
+ * every other formatting entity. Input: "word | url".
+ */
+export async function applyDraftWordLink(env: Env, api: Api, draft: DraftRow, raw: string): Promise<void> {
+  if (!canEditCaption(draft.kind)) throw new UserError(T.captionNotSupported);
+  const first = db.parseIds(draft.source_message_ids)[0];
+  if (!first) throw new UserError(T.previewExpired);
+  if (!draft.caption) throw new UserError(T.emptyTextError);
+
+  const meta = parseMeta(draft.meta);
+  const current = meta.entities ?? [];
+
+  if (isClearCommand(raw)) {
+    const stripped = current.filter((e) => e.type !== "text_link");
+    await editDraftCaptionText(api, draft, first, draft.caption, stripped);
+    await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, entities: stripped }));
+    return;
+  }
+
+  const parsed = parseWordLinkInput(raw);
+  if (!parsed) throw new UserError(T.wordLinkFormatError);
+  const entities = linkWordInText(draft.caption, current, parsed.word, parsed.url);
+  await editDraftCaptionText(api, draft, first, draft.caption, entities);
+  await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, entities }));
+}
+
+async function editDraftCaptionText(
+  api: Api,
+  draft: DraftRow,
+  messageId: number,
+  text: string,
+  entities: import("grammy/types").MessageEntity[],
+): Promise<void> {
+  const captionEntities = entities.length > 0 ? entities : undefined;
+  if (draft.kind === "text") {
+    await ignoreNotModified(
+      api.editMessageText(draft.source_chat_id, messageId, text, {
+        ...(captionEntities ? { entities: captionEntities } : {}),
+        reply_markup: draftKeyboard(draft),
+      }),
+    );
+  } else if (draft.kind === "album") {
+    await ignoreNotModified(
+      api.editMessageCaption(draft.source_chat_id, messageId, {
+        caption: text,
+        ...(captionEntities ? { caption_entities: captionEntities } : {}),
+      }),
+    );
+  } else {
+    await ignoreNotModified(
+      api.editMessageCaption(draft.source_chat_id, messageId, {
+        caption: text,
+        ...(captionEntities ? { caption_entities: captionEntities } : {}),
+        reply_markup: draftKeyboard(draft),
+      }),
+    );
+  }
 }
 
 /** Publishes the draft now and returns the saved post record. */
