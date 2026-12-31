@@ -21,7 +21,7 @@ import {
   toggleDraftLinkPreview,
   toggleDraftSpoiler,
 } from "./drafts";
-import { parseMeta } from "./meta";
+import { parseMeta, serializeMeta } from "./meta";
 import { deletePost, notifyPublished, togglePostCaptionAbove, togglePostLinkPreview, togglePostSpoiler } from "./posts";
 import { renderScheduledList } from "./scheduled-list";
 import { getScheduled, cancelScheduled } from "./db";
@@ -137,6 +137,14 @@ async function handleDraftCallback(ctx: Context, env: Env, id: string, action: s
       await toggleDraftSpoiler(env, ctx.api, draft);
       const spoiler = Boolean(parseMeta((await db.getDraft(env, draft.id))?.meta).spoiler);
       await answer(ctx, spoiler ? T.spoilerOn : T.spoilerOff);
+      return;
+    }
+    case "prt": {
+      const meta = parseMeta(draft.meta);
+      const protect = !meta.protect;
+      await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, protect }));
+      await refreshDraftKeyboard(ctx.api, { ...draft, meta: serializeMeta({ ...meta, protect }) });
+      await answer(ctx, protect ? T.protectOn : T.protectOff);
       return;
     }
     case "sil": {

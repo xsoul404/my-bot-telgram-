@@ -46,6 +46,8 @@ export const captionAboveOff = "⬇️ کپشن پایین رسانه قرار �
 export const spoilerNotSupported =
   "حالت مخفی فقط برای عکس، ویدئو، گیف و آلبوم عکس/ویدئو پشتیبانی می‌شود.";
 export const silentOff = "🔔 ارسال بیصدا خاموش شد.";
+export const protectOn = "🔒 محافظت از محتوا روشن شد.";
+export const protectOff = "🔓 محافظت از محتوا خاموش شد.";
 export const cancelled = "لغو شد.";
 export const inputCancelled = "عملیات لغو شد. پیشنمایش سر جایش است.";
 export const nothingToCancel = "عملیاتی برای لغو وجود ندارد.";

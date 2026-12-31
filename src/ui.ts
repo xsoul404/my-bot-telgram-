@@ -66,6 +66,8 @@ export function draftKeyboard(
     }
   }
 
+  const metaProtect = parseMeta(d.meta).protect;
+  kb.text(metaProtect ? "🔒 محافظت از محتوا: روشن ✓" : "🔓 محافظت از محتوا: خاموش", `d:${d.id}:prt`).row();
   kb.text(d.silent ? "🔕 ارسال بیصدا: روشن ✓" : "🔕 ارسال بیصدا: خاموش", `d:${d.id}:sil`).row();
   kb.text("❌ لغو", `d:${d.id}:can`);
   return kb;
