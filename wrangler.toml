@@ -6,7 +6,7 @@ compatibility_date = "2025-09-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "telegram-publisher-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "0358e7f9-e745-4835-a5cc-19762949d67a"
 migrations_dir = "migrations"
 
 # Cloudflare Cron Trigger: runs the scheduler every minute.
