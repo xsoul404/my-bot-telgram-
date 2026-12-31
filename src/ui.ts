@@ -4,7 +4,7 @@ import type { Env } from "./types";
 import { formatLocal, isValidTimeZone } from "./time";
 import * as db from "./db";
 import * as T from "./texts";
-import { canSpoiler, parseMeta } from "./meta";
+import { canCaptionAbove, canSpoiler, parseMeta } from "./meta";
 
 const CAPTION_KINDS = new Set(["text", "photo", "video", "animation", "document", "audio", "voice"]);
 
@@ -24,7 +24,7 @@ export function truncate(text: string, max: number): string {
 }
 
 export function draftKeyboard(
-  d: Pick<DraftRow, "id" | "kind" | "link_url" | "link_text" | "silent" | "meta">,
+  d: Pick<DraftRow, "id" | "kind" | "link_url" | "link_text" | "silent" | "caption" | "meta">,
 ): InlineKeyboard {
   const kb = new InlineKeyboard();
   const meta = parseMeta(d.meta);
@@ -52,12 +52,16 @@ export function draftKeyboard(
     kb.text(meta.spoiler ? "🙈 حالت مخفی: روشن ✓" : "🙈 حالت مخفی: خاموش", `d:${d.id}:spl`).row();
   }
 
+  if (canCaptionAbove(d.kind, meta) && d.caption) {
+    kb.text(meta.captionAbove ? "⬆️ کپشن بالا: روشن ✓" : "⬇️ کپشن پایین", `d:${d.id}:cab`).row();
+  }
+
   kb.text(d.silent ? "🔕 ارسال بیصدا: روشن ✓" : "🔕 ارسال بیصدا: خاموش", `d:${d.id}:sil`).row();
   kb.text("❌ لغو", `d:${d.id}:can`);
   return kb;
 }
 
-export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "meta">): InlineKeyboard {
+export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "caption" | "meta">): InlineKeyboard {
   const kb = new InlineKeyboard();
   const meta = parseMeta(p.meta);
   let count = 0;
@@ -76,6 +80,9 @@ export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "meta
   if (count > 0) kb.row();
   if (canSpoiler(p.kind, meta)) {
     kb.text(meta.spoiler ? "🙈 حالت مخفی: روشن ✓" : "🙈 حالت مخفی: خاموش", `p:${p.id}:spl`).row();
+  }
+  if (canCaptionAbove(p.kind, meta) && p.caption) {
+    kb.text(meta.captionAbove ? "⬆️ کپشن بالا: روشن ✓" : "⬇️ کپشن پایین", `p:${p.id}:cab`).row();
   }
   kb.text("🗑 حذف پست", `p:${p.id}:del`);
   return kb;

@@ -41,6 +41,8 @@ export const noLink = "دکمه لینک وجود ندارد.";
 export const silentOn = "🔕 ارسال بیصدا روشن شد.";
 export const spoilerOn = "🙈 حالت مخفی (اسپویلر) روشن شد.";
 export const spoilerOff = "👁 حالت مخفی (اسپویلر) خاموش شد.";
+export const captionAboveOn = "⬆️ کپشن بالای رسانه قرار گرفت.";
+export const captionAboveOff = "⬇️ کپشن پایین رسانه قرار گرفت.";
 export const spoilerNotSupported =
   "حالت مخفی فقط برای عکس، ویدئو، گیف و آلبوم عکس/ویدئو پشتیبانی می‌شود.";
 export const silentOff = "🔔 ارسال بیصدا خاموش شد.";

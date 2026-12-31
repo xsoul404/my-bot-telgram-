@@ -9,7 +9,7 @@ import { isClearCommand, parseLinkInput, parseWordLinkInput } from "./links";
 import { formatLocal } from "./time";
 import { canEditCaption, canHaveLink, getTimezone, postKeyboard } from "./ui";
 import { editMessageSpoiler } from "./channel";
-import { canSpoiler, linkWordInText, parseMeta, serializeMeta } from "./meta";
+import { canCaptionAbove, canSpoiler, linkWordInText, parseMeta, serializeMeta } from "./meta";
 
 /** Sends the owner message with edit / delete buttons for a published post. */
 export async function notifyPublished(api: Api, env: Env, post: PostRow, scheduled: boolean): Promise<void> {
@@ -156,6 +156,42 @@ export async function togglePostSpoiler(env: Env, api: Api, post: PostRow): Prom
     );
   }
 
+  await db.updatePostMeta(env, post.id, serializeMeta(nextMeta));
+  return nextPost;
+}
+
+/** Toggles whether the caption is shown above the media on a published post. */
+export async function togglePostCaptionAbove(env: Env, api: Api, post: PostRow): Promise<PostRow> {
+  const meta = parseMeta(post.meta);
+  if (!canCaptionAbove(post.kind, meta)) throw new UserError(T.captionNotSupported);
+  const above = !meta.captionAbove;
+  const nextMeta = { ...meta, captionAbove: above };
+  const nextPost: PostRow = { ...post, meta: serializeMeta(nextMeta) };
+  const ids = db.parseIds(post.message_ids);
+  const entities = meta.entities && meta.entities.length > 0 ? meta.entities : undefined;
+
+  if (post.kind === "album") {
+    if (ids[0]) {
+      await ignoreNotModified(
+        api.editMessageCaption(post.chat_id, ids[0], {
+          caption: post.caption ?? undefined,
+          ...(entities ? { caption_entities: entities } : {}),
+          show_caption_above_media: above,
+        }),
+      );
+    }
+  } else {
+    if (ids[0]) {
+      await ignoreNotModified(
+        api.editMessageCaption(post.chat_id, ids[0], {
+          caption: post.caption ?? undefined,
+          ...(entities ? { caption_entities: entities } : {}),
+          show_caption_above_media: above,
+          reply_markup: postKeyboard(nextPost),
+        }),
+      );
+    }
+  }
   await db.updatePostMeta(env, post.id, serializeMeta(nextMeta));
   return nextPost;
 }

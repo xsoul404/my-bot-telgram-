@@ -11,6 +11,8 @@ export interface MediaItem {
 /** Extra options of a draft / scheduled post / published post. Stored as JSON. */
 export interface PostMeta {
   spoiler?: boolean;
+  captionAbove?: boolean;
+  protect?: boolean;
   entities?: MessageEntity[];
   media?: MediaItem[];
 }
@@ -90,6 +92,18 @@ export function linkWordInText(
   }
   result.push({ type: "text_link", offset: start, length: word.length, url });
   return result.filter((e) => e.length > 0);
+}
+
+/** Caption may be shown above the media only for photos, videos and GIFs (animations). */
+export function canCaptionAbove(kind: string, meta: PostMeta): boolean {
+  if (kind === "photo" || kind === "video" || kind === "animation") {
+    return Boolean(meta.media?.[0]?.fileId);
+  }
+  if (kind === "album") {
+    const media = meta.media ?? [];
+    return media.length > 0 && media.every((m) => (m.type === "photo" || m.type === "video") && Boolean(m.fileId));
+  }
+  return false;
 }
 
 /** Spoiler can be set only on photos, videos and GIFs (animations). */

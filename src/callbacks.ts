@@ -17,10 +17,11 @@ import {
   deleteDraftPreview,
   publishDraft,
   refreshDraftKeyboard,
+  toggleDraftCaptionAbove,
   toggleDraftSpoiler,
 } from "./drafts";
 import { parseMeta } from "./meta";
-import { deletePost, notifyPublished, togglePostSpoiler } from "./posts";
+import { deletePost, notifyPublished, togglePostCaptionAbove, togglePostSpoiler } from "./posts";
 import { renderScheduledList } from "./scheduled-list";
 import { getScheduled, cancelScheduled } from "./db";
 
@@ -117,6 +118,12 @@ async function handleDraftCallback(ctx: Context, env: Env, id: string, action: s
       await answer(ctx, T.linkRemoved);
       return;
     }
+    case "cab": {
+      await toggleDraftCaptionAbove(env, ctx.api, draft);
+      const above = Boolean(parseMeta((await db.getDraft(env, draft.id))?.meta).captionAbove);
+      await answer(ctx, above ? T.captionAboveOn : T.captionAboveOff);
+      return;
+    }
     case "spl": {
       await toggleDraftSpoiler(env, ctx.api, draft);
       const spoiler = Boolean(parseMeta((await db.getDraft(env, draft.id))?.meta).spoiler);
@@ -176,6 +183,16 @@ async function handlePostCallback(ctx: Context, env: Env, postId: number, action
       }
       await answer(ctx);
       await promptPost(ctx, env, post, "post_link", T.askPostLink);
+      return;
+    }
+    case "cab": {
+      const updated = await togglePostCaptionAbove(env, ctx.api, post);
+      if (uiMsg) {
+        await ctx.api
+          .editMessageReplyMarkup(uiChat, uiMsg, { reply_markup: postKeyboard(updated) })
+          .catch(() => {});
+      }
+      await answer(ctx, parseMeta(updated.meta).captionAbove ? T.captionAboveOn : T.captionAboveOff);
       return;
     }
     case "spl": {

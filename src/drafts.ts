@@ -10,6 +10,7 @@ import { canEditCaption, canHaveLink, draftKeyboard } from "./ui";
 import { editMessageSpoiler, sendToChannel } from "./channel";
 import { getChannelId, nowSec } from "./config";
 import {
+  canCaptionAbove,
   canSpoiler,
   linkWordInText,
   mediaFromMessage,
@@ -60,7 +61,7 @@ export async function createPreviewFromMessage(env: Env, api: Api, ownerId: numb
     entities: msg.caption_entities ?? msg.entities ?? [],
     media: mediaItem ? [mediaItem] : [],
   };
-  const kb = draftKeyboard({ id, kind, link_url: null, link_text: null, silent: 0, meta: serializeMeta(meta) });
+  const kb = draftKeyboard({ id, kind, link_url: null, link_text: null, silent: 0, caption, meta: serializeMeta(meta) });
 
   let sent;
   try {
@@ -123,6 +124,7 @@ export async function createPreviewFromAlbum(
     link_url: null,
     link_text: null,
     silent: 0,
+    caption,
     meta: serializeMeta(meta),
   });
   let panel;
@@ -342,6 +344,41 @@ async function editDraftCaptionText(
       }),
     );
   }
+}
+
+/** Toggles whether the caption is shown above the media in the preview. */
+export async function toggleDraftCaptionAbove(env: Env, api: Api, draft: DraftRow): Promise<void> {
+  const meta = parseMeta(draft.meta);
+  if (!canCaptionAbove(draft.kind, meta)) throw new UserError(T.captionNotSupported);
+  const above = !meta.captionAbove;
+  const nextMeta: PostMeta = { ...meta, captionAbove: above };
+  const metaJson = serializeMeta(nextMeta);
+  const ids = db.parseIds(draft.source_message_ids);
+  const entities = meta.entities && meta.entities.length > 0 ? meta.entities : undefined;
+
+  if (draft.kind === "album") {
+    if (ids[0]) {
+      await ignoreNotModified(
+        api.editMessageCaption(draft.source_chat_id, ids[0], {
+          caption: draft.caption ?? undefined,
+          ...(entities ? { caption_entities: entities } : {}),
+          show_caption_above_media: above,
+        }),
+      );
+    }
+  } else {
+    if (ids[0]) {
+      await ignoreNotModified(
+        api.editMessageCaption(draft.source_chat_id, ids[0], {
+          caption: draft.caption ?? undefined,
+          ...(entities ? { caption_entities: entities } : {}),
+          show_caption_above_media: above,
+          reply_markup: draftKeyboard({ ...draft, meta: metaJson }),
+        }),
+      );
+    }
+  }
+  await db.setDraftMeta(env, draft.id, metaJson);
 }
 
 /** Publishes the draft now and returns the saved post record. */

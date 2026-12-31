@@ -3,7 +3,7 @@ import type { InlineKeyboardMarkup, InputMedia, InputMediaPhoto, InputMediaVideo
 import type { Env } from "./types";
 import { getChannelId } from "./config";
 import { canHaveLink } from "./ui";
-import { canSpoiler, type PostMeta } from "./meta";
+import { canCaptionAbove, canSpoiler, type PostMeta } from "./meta";
 
 export interface OutgoingSource {
   kind: string;
@@ -33,40 +33,50 @@ export async function sendToChannel(api: Api, env: Env, src: OutgoingSource): Pr
   const disable_notification = src.silent || undefined;
   const entities = src.meta.entities && src.meta.entities.length > 0 ? src.meta.entities : undefined;
 
-  if (src.meta.spoiler && canSpoiler(src.kind, src.meta)) {
-    const media = src.meta.media ?? [];
+  const spoiler = Boolean(src.meta.spoiler && canSpoiler(src.kind, src.meta));
+  const above = Boolean(src.meta.captionAbove && canCaptionAbove(src.kind, src.meta));
+
+  if ((spoiler || above) && (src.kind === "album" || (src.meta.media?.[0]?.fileId))) {
     if (src.kind === "album") {
+      const media = src.meta.media ?? [];
       const input: Array<InputMediaPhoto | InputMediaVideo> = media.map((item, i) => {
         const entry: InputMediaPhoto | InputMediaVideo = {
           type: item.type === "video" ? "video" : "photo",
           media: item.fileId!,
-          has_spoiler: true,
+          ...(spoiler ? { has_spoiler: true } : {}),
         };
         if (i === 0 && src.caption) {
           entry.caption = src.caption;
           if (entities) entry.caption_entities = entities;
+          if (above) entry.show_caption_above_media = true;
         }
         return entry;
       });
-      const sent = await api.sendMediaGroup(channel, input, { disable_notification });
+      const sent = await api.sendMediaGroup(channel, input, { disable_notification, protect_content: src.meta.protect ? true : undefined });
       return sent.map((m) => m.message_id);
     }
-    const fileId = media[0]?.fileId;
-    if (!fileId) throw new Error("فایل رسانه پیدا نشد.");
-    const opts = {
-      ...(src.caption ? { caption: src.caption, caption_entities: entities } : {}),
-      has_spoiler: true,
-      disable_notification,
-    };
-    let sent;
-    if (src.kind === "photo") sent = await api.sendPhoto(channel, fileId, opts);
-    else if (src.kind === "video") sent = await api.sendVideo(channel, fileId, opts);
-    else sent = await api.sendAnimation(channel, fileId, opts);
-    return [sent.message_id];
+    const fileId = src.meta.media?.[0]?.fileId;
+    if (fileId) {
+      const opts: Record<string, unknown> = {
+        ...(src.caption ? { caption: src.caption, caption_entities: entities } : {}),
+        ...(spoiler ? { has_spoiler: true } : {}),
+        ...(above ? { show_caption_above_media: true } : {}),
+        disable_notification,
+        protect_content: src.meta.protect ? true : undefined,
+      };
+      let sent;
+      if (src.kind === "photo") sent = await api.sendPhoto(channel, fileId, opts as never);
+      else if (src.kind === "video") sent = await api.sendVideo(channel, fileId, opts as never);
+      else sent = await api.sendAnimation(channel, fileId, opts as never);
+      return [sent.message_id];
+    }
   }
 
   if (src.kind === "album") {
-    const sent = await api.copyMessages(channel, src.chatId, src.messageIds, { disable_notification });
+    const sent = await api.copyMessages(channel, src.chatId, src.messageIds, {
+      disable_notification,
+      protect_content: src.meta.protect ? true : undefined,
+    });
     return sent.map((m) => m.message_id);
   }
 
@@ -76,6 +86,7 @@ export async function sendToChannel(api: Api, env: Env, src: OutgoingSource): Pr
   }
   const sent = await api.copyMessage(channel, src.chatId, src.messageIds[0], {
     disable_notification,
+    protect_content: src.meta.protect ? true : undefined,
     reply_markup,
   });
   return [sent.message_id];
