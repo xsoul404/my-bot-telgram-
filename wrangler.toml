@@ -1,0 +1,21 @@
+name = "telegram-publisher"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+# D1 database. Create it first (see README) and put its id here.
+[[d1_databases]]
+binding = "DB"
+database_name = "telegram-publisher-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Cloudflare Cron Trigger: runs the scheduler every minute.
+[triggers]
+crons = ["* * * * *"]
+
+# Default timezone. You can change it at runtime with /timezone in the bot.
+[vars]
+TIMEZONE = "Asia/Tehran"
+
+# Secrets (NOT in this file). Set them with `wrangler secret put`:
+#   BOT_TOKEN, CHANNEL_ID, OWNER_ID, WEBHOOK_SECRET

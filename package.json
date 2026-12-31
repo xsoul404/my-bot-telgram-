@@ -1,0 +1,25 @@
+{
+  "name": "telegram-publisher",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram bot that publishes text and media to a channel, with preview, scheduling and post editing. Runs on Cloudflare Workers.",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled --port 8787 --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply telegram-publisher-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply telegram-publisher-db --remote",
+    "webhook:set": "node scripts/set-webhook.mjs",
+    "test:time": "node scripts/test-time.mjs",
+    "test:e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "grammy": "^1.48.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.177.0"
+  }
+}
