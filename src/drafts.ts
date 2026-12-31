@@ -444,6 +444,15 @@ export async function publishDraft(env: Env, api: Api, draft: DraftRow): Promise
     created_at: nowSec(),
   });
 
+  const meta = parseMeta(draft.meta);
+  if (meta.pin && messageIds.length > 0) {
+    try {
+      await api.pinChatMessage(getChannelId(env), messageIds[0], { disable_notification: true });
+    } catch (err) {
+      await api.sendMessage(draft.owner_id, "❌ سنجاق پست ناموفق بود: " + friendlyError(err)).catch(() => {});
+    }
+  }
+
   await deleteDraftPreview(api, draft);
   await db.deleteDraft(env, draft.id);
 

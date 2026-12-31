@@ -19,6 +19,8 @@ export interface PostMeta {
   spoiler?: boolean;
   captionAbove?: boolean;
   protect?: boolean;
+  pin?: boolean;
+  pinned?: boolean;
   linkPreview?: LinkPreviewState;
   entities?: MessageEntity[];
   media?: MediaItem[];

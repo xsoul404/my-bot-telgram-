@@ -139,6 +139,14 @@ async function handleDraftCallback(ctx: Context, env: Env, id: string, action: s
       await answer(ctx, spoiler ? T.spoilerOn : T.spoilerOff);
       return;
     }
+    case "pin": {
+      const meta = parseMeta(draft.meta);
+      const pin = !meta.pin;
+      await db.setDraftMeta(env, draft.id, serializeMeta({ ...meta, pin }));
+      await refreshDraftKeyboard(ctx.api, { ...draft, meta: serializeMeta({ ...meta, pin }) });
+      await answer(ctx, pin ? "📌 سنجاق پس از انتشار روشن شد." : "📌 سنجاق پس از انتشار خاموش شد.");
+      return;
+    }
     case "prt": {
       const meta = parseMeta(draft.meta);
       const protect = !meta.protect;
@@ -242,6 +250,24 @@ async function handlePostCallback(ctx: Context, env: Env, postId: number, action
       }
       await answer(ctx);
       await promptPost(ctx, env, post, "post_wordlink", T.askPostWordLink);
+      return;
+    }
+    case "pin": {
+      const meta = parseMeta(post.meta);
+      const pinned = !meta.pinned;
+      try {
+        if (pinned) await ctx.api.pinChatMessage(post.chat_id, db.parseIds(post.message_ids)[0], { disable_notification: true });
+        else await ctx.api.unpinChatMessage(post.chat_id, db.parseIds(post.message_ids)[0]);
+      } catch (err) {
+        await answer(ctx, "❌ " + friendlyError(err), true);
+        return;
+      }
+      await db.updatePostMeta(env, post.id, serializeMeta({ ...meta, pinned }));
+      const updated: PostRow = { ...post, meta: serializeMeta({ ...meta, pinned }) };
+      if (uiMsg) {
+        await ctx.api.editMessageReplyMarkup(uiChat, uiMsg, { reply_markup: postKeyboard(updated) }).catch(() => {});
+      }
+      await answer(ctx, pinned ? "📌 پست سنجاق شد." : "📌 سنجاق پست برداشته شد.");
       return;
     }
     case "del": {

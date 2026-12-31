@@ -56,6 +56,15 @@ export async function runScheduled(env: Env): Promise<void> {
       });
       await db.markScheduledSent(env, row.id, JSON.stringify(messageIds));
 
+      const meta = parseMeta(row.meta);
+      if (meta.pin && messageIds.length > 0) {
+        try {
+          await api.pinChatMessage(row.chat_id, messageIds[0], { disable_notification: true });
+        } catch (err) {
+          await api.sendMessage(row.owner_id, "❌ سنجاق پست ناموفق بود: " + friendlyError(err)).catch(() => {});
+        }
+      }
+
       // The source copy in the owner chat is no longer needed.
       for (const mid of db.parseIds(row.source_message_ids)) {
         await api.deleteMessage(row.source_chat_id, mid).catch(() => {});

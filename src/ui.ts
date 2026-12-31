@@ -68,6 +68,7 @@ export function draftKeyboard(
 
   const metaProtect = parseMeta(d.meta).protect;
   kb.text(metaProtect ? "🔒 محافظت از محتوا: روشن ✓" : "🔓 محافظت از محتوا: خاموش", `d:${d.id}:prt`).row();
+  kb.text(meta.pin ? "📌 سنجاق پس از انتشار: روشن ✓" : "📌 سنجاق پس از انتشار: خاموش", `d:${d.id}:pin`).row();
   kb.text(d.silent ? "🔕 ارسال بیصدا: روشن ✓" : "🔕 ارسال بیصدا: خاموش", `d:${d.id}:sil`).row();
   kb.text("❌ لغو", `d:${d.id}:can`);
   return kb;
@@ -105,6 +106,7 @@ export function postKeyboard(p: Pick<PostRow, "id" | "kind" | "link_url" | "capt
       kb.text(lp.above ? "⬆️ بالای متن" : "⬇️ پایین متن", `p:${p.id}:lpa`).row();
     }
   }
+  kb.text(meta.pinned ? "📌 لغو سنجاق" : "📌 سنجاق", `p:${p.id}:pin`).row();
   kb.text("🗑 حذف پست", `p:${p.id}:del`);
   return kb;
 }
